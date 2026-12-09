@@ -1,0 +1,6 @@
+{
+  "name": "Efetiva Já",
+  "description": "Aplicativo de estudos para concursos de Pedagogia com 1.000 questões comentadas, 5 níveis de simulados, acompanhamento de acertos e erros em barra de porcentagem e painel administrativo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

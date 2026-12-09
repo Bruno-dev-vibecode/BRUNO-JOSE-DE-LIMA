@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil do estudante ou administrador autenticado com Google e controle de liberação de acesso.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"]
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "revoked"]
+        },
+        "redeemedCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "totalAnswered": {
+          "type": "number"
+        },
+        "totalCorrect": {
+          "type": "number"
+        },
+        "totalWrong": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "role",
+        "accessStatus",
+        "redeemedCode",
+        "totalAnswered",
+        "totalCorrect",
+        "totalWrong",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Registro imutável de um simulado ou treino finalizado com desempenho de acertos, erros e questões erradas para revisão.",
+      "type": "object",
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["simulado", "treino"]
+        },
+        "level": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "number"
+        },
+        "wrongCount": {
+          "type": "number"
+        },
+        "percentage": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "wrongQuestionIds": {
+          "type": "array"
+        },
+        "wrongSelectedOptions": {
+          "type": "array"
+        },
+        "topicSummary": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "attemptId",
+        "userId",
+        "mode",
+        "level",
+        "title",
+        "totalQuestions",
+        "correctCount",
+        "wrongCount",
+        "percentage",
+        "durationSeconds",
+        "wrongQuestionIds",
+        "wrongSelectedOptions",
+        "topicSummary",
+        "createdAt"
+      ]
+    },
+    "AuthorizedEmail": {
+      "title": "AuthorizedEmail",
+      "description": "E-mail Google pré-autorizado pelo administrador para liberação automática de acesso.",
+      "type": "object",
+      "properties": {
+        "emailKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailKey", "email", "studentName", "active", "createdBy", "createdAt"]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Senha ou chave de liberação criada pelo administrador para ativar o acesso de estudantes.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "label", "active", "createdBy", "createdAt"]
+    },
+    "AdminSecuritySetting": {
+      "title": "AdminSecuritySetting",
+      "description": "Configuração da senha secundária (hash SHA-256) do painel administrativo.",
+      "type": "object",
+      "properties": {
+        "passwordHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["passwordHash", "hint", "updatedBy", "updatedAt"]
+    },
+    "CustomQuestion": {
+      "title": "CustomQuestion",
+      "description": "Questão extra de Pedagogia importada pelo administrador a partir de arquivos anexados.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "level": {
+          "type": "number"
+        },
+        "statement": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "options": {
+          "type": "array"
+        },
+        "correctIndex": {
+          "type": "number"
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "topic",
+        "level",
+        "statement",
+        "options",
+        "correctIndex",
+        "feedback",
+        "reference",
+        "createdBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis dos usuários autenticados via Google com status de liberação e contadores acumulados."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Histórico imutável de simulados e treinos finalizados pelo estudante."
+    },
+    "/authorizedEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedEmail" },
+      "description": "Lista administrativa de e-mails Google pré-autorizados."
+    },
+    "/accessCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Chaves/senhas de liberação gerenciadas pelo administrador."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSecuritySetting" },
+      "description": "Configuração da senha secundária do painel administrativo."
+    },
+    "/customQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/CustomQuestion" },
+      "description": "Questões extras de Pedagogia importadas pelo administrador."
+    }
+  }
+}

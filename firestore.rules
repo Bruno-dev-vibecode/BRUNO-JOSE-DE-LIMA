@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitive Helpers ===
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'bruno.profmatematica10@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function emailToKey(email) {
+      return email.lower().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function isEmailPreAuthorized() {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() <= 180 &&
+        exists(/databases/$(database)/documents/authorizedEmails/$(emailToKey(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/authorizedEmails/$(emailToKey(request.auth.token.email))).data.active == true;
+    }
+
+    function isValidActiveAccessCode(code) {
+      return code is string &&
+        code.size() > 0 &&
+        code.size() <= 64 &&
+        code.matches('^[A-Z0-9_\\-]+$') &&
+        exists(/databases/$(database)/documents/accessCodes/$(code)) &&
+        get(/databases/$(database)/documents/accessCodes/$(code)).data.active == true;
+    }
+
+    function isUserApproved(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.accessStatus == 'approved';
+    }
+
+    // === Validation Blueprints (Anti-Update-Gap) ===
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'role', 'accessStatus',
+          'redeemedCode', 'totalAnswered', 'totalCorrect', 'totalWrong', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'role', 'accessStatus',
+          'redeemedCode', 'totalAnswered', 'totalCorrect', 'totalWrong', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 180 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.role in ['student', 'admin'] &&
+        data.accessStatus in ['pending', 'approved', 'revoked'] &&
+        data.redeemedCode is string && data.redeemedCode.size() <= 64 &&
+        (data.totalAnswered is int || data.totalAnswered is float) && data.totalAnswered >= 0 && data.totalAnswered <= 1000000 &&
+        (data.totalCorrect is int || data.totalCorrect is float) && data.totalCorrect >= 0 && data.totalCorrect <= 1000000 &&
+        (data.totalWrong is int || data.totalWrong is float) && data.totalWrong >= 0 && data.totalWrong <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttempt(data, userId, attemptId) {
+      return data.keys().hasAll([
+          'attemptId', 'userId', 'mode', 'level', 'title',
+          'totalQuestions', 'correctCount', 'wrongCount', 'percentage',
+          'durationSeconds', 'wrongQuestionIds', 'wrongSelectedOptions', 'topicSummary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'attemptId', 'userId', 'mode', 'level', 'title',
+          'totalQuestions', 'correctCount', 'wrongCount', 'percentage',
+          'durationSeconds', 'wrongQuestionIds', 'wrongSelectedOptions', 'topicSummary', 'createdAt'
+        ]) &&
+        data.attemptId is string && data.attemptId == attemptId && isValidId(data.attemptId) &&
+        data.userId is string && data.userId == userId && isValidId(data.userId) &&
+        data.mode in ['simulado', 'treino'] &&
+        data.level is int && data.level >= 0 && data.level <= 5 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
+        data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 200 &&
+        (data.percentage is int || data.percentage is float) && data.percentage >= 0 && data.percentage <= 100 &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        data.wrongQuestionIds is list && data.wrongQuestionIds.size() <= 100 &&
+        (data.wrongQuestionIds.size() == 0 || data.wrongQuestionIds[0] is string) &&
+        data.wrongSelectedOptions is list && data.wrongSelectedOptions.size() <= 100 &&
+        (data.wrongSelectedOptions.size() == 0 || data.wrongSelectedOptions[0] is int) &&
+        data.topicSummary is map && data.topicSummary.size() <= 20 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuthorizedEmail(data, emailKey) {
+      return data.keys().hasAll(['emailKey', 'email', 'studentName', 'active', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['emailKey', 'email', 'studentName', 'active', 'createdBy', 'createdAt']) &&
+        data.emailKey is string && data.emailKey == emailKey && isValidId(data.emailKey) &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 180 &&
+        data.studentName is string && data.studentName.size() <= 120 &&
+        data.active is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAccessCode(data, codeId) {
+      return data.keys().hasAll(['code', 'label', 'active', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'label', 'active', 'createdBy', 'createdAt']) &&
+        data.code is string && data.code == codeId && data.code.size() >= 4 && data.code.size() <= 64 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        data.label is string && data.label.size() > 0 && data.label.size() <= 120 &&
+        data.active is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminSecuritySetting(data) {
+      return data.keys().hasAll(['passwordHash', 'hint', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['passwordHash', 'hint', 'updatedBy', 'updatedAt']) &&
+        data.passwordHash is string && data.passwordHash.size() == 64 && data.passwordHash.matches('^[a-f0-9]+$') &&
+        data.hint is string && data.hint.size() <= 120 &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomQuestion(data, questionId) {
+      return data.keys().hasAll([
+          'id', 'topic', 'level', 'statement', 'options', 'correctIndex',
+          'feedback', 'reference', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'topic', 'level', 'statement', 'options', 'correctIndex',
+          'feedback', 'reference', 'createdBy', 'createdAt'
+        ]) &&
+        data.id is string && data.id == questionId && isValidId(data.id) &&
+        data.topic is string && data.topic.size() > 0 && data.topic.size() <= 80 &&
+        data.level is int && data.level >= 1 && data.level <= 5 &&
+        data.statement is string && data.statement.size() >= 10 && data.statement.size() <= 2000 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 5 &&
+        data.options[0] is string &&
+        data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex < data.options.size() &&
+        data.feedback is string && data.feedback.size() > 0 && data.feedback.size() <= 2000 &&
+        data.reference is string && data.reference.size() <= 200 &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    // === Collection Rules ===
+
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().email == request.auth.token.email &&
+        isOwner(userId) && (
+          (isAdmin() && incoming().role == 'admin' && incoming().accessStatus == 'approved') ||
+          (incoming().role == 'student' && incoming().accessStatus == 'pending' && incoming().redeemedCode == '') ||
+          (incoming().role == 'student' && incoming().accessStatus == 'approved' && incoming().redeemedCode == '' && isEmailPreAuthorized())
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Admin access management
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['accessStatus', 'role', 'displayName', 'photoURL', 'totalAnswered', 'totalCorrect', 'totalWrong', 'updatedAt'])) ||
+          // Tier 2 Action A: Owner updating own study progress counters or Google profile info
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().accessStatus == existing().accessStatus &&
+            incoming().redeemedCode == existing().redeemedCode &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalAnswered', 'totalCorrect', 'totalWrong', 'displayName', 'photoURL', 'updatedAt'])) ||
+          // Tier 2 Action B: Pending student redeeming an active admin-issued release code
+          (isOwner(userId) &&
+            existing().accessStatus == 'pending' &&
+            incoming().accessStatus == 'approved' &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['accessStatus', 'redeemedCode', 'updatedAt']) &&
+            isValidActiveAccessCode(incoming().redeemedCode))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /attempts/{attemptId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerified() && isValidId(userId) && resource.data.userId == userId && (isOwner(userId) || isAdmin());
+
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(attemptId) &&
+          isValidAttempt(incoming(), userId, attemptId) &&
+          incoming().createdAt == request.time &&
+          isOwner(userId) &&
+          (isAdmin() || isUserApproved(userId));
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /authorizedEmails/{emailKey} {
+      allow get: if isAdmin() && isValidId(emailKey);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(emailKey) &&
+        isValidAuthorizedEmail(incoming(), emailKey) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(emailKey) &&
+        isValidAuthorizedEmail(incoming(), emailKey) &&
+        incoming().emailKey == existing().emailKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'studentName']);
+      allow delete: if isAdmin() && isValidId(emailKey);
+    }
+
+    match /accessCodes/{codeId} {
+      allow get: if isAdmin() && isValidId(codeId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(codeId) &&
+        isValidAccessCode(incoming(), codeId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(codeId) &&
+        isValidAccessCode(incoming(), codeId) &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'label']);
+      allow delete: if isAdmin() && isValidId(codeId);
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isAdmin() && isValidId(settingId);
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidAdminSecuritySetting(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidAdminSecuritySetting(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'hint', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /customQuestions/{questionId} {
+      allow get: if isVerified() && isValidId(questionId) && (isAdmin() || isUserApproved(request.auth.uid));
+      allow list: if isVerified() && resource.data.level >= 1 && resource.data.level <= 5 && (isAdmin() || isUserApproved(request.auth.uid));
+      allow create: if isAdmin() &&
+        isValidId(questionId) &&
+        isValidCustomQuestion(incoming(), questionId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(questionId) &&
+        isValidCustomQuestion(incoming(), questionId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'level', 'statement', 'options', 'correctIndex', 'feedback', 'reference']);
+      allow delete: if isAdmin() && isValidId(questionId);
+    }
+  }
+}
